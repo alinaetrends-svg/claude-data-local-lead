@@ -45,8 +45,8 @@ const RAW=[
 const EXTRA=["can anyone recommend {n} for our home","who do you use for {n} on your house","looking for local {n}, any recommendations","need a quote for {n} at my house","just bought a house and need {n}","moving into a new home, need {n} first","need someone to come out for {n}","does anyone know someone reliable for {n}","has anyone used a good local {c}","need {n} this week","how often should I get my {o} cleaned","how much does {n} cost for my home","any recommendations for {n} near me","first time booking {n}, who should I call","trying to find a {c} for our house","need {n} before family visits","who did your {n}, we need ours done","is it time for {n} at our house"];
 const PLATFORMS={
 "Facebook Groups":q=>"https://www.facebook.com/search/groups/?q="+q,
-"Facebook Posts":q=>"https://www.facebook.com/search/posts/?q="+q,
-"Threads":q=>"https://www.threads.net/search?q="+q,
+"Facebook Posts":q=>"https://www.facebook.com/search/posts/?q="+q+"&filters="+encodeURIComponent(btoa(JSON.stringify({"recent_posts:0":JSON.stringify({name:"recent_posts",args:""})}))),
+"Threads":q=>"https://www.threads.net/search?q="+q+"&filter=recent",
 "Instagram":q=>"https://www.instagram.com/explore/search/keyword/?q="+q,
 "Nextdoor":q=>"https://www.google.com/search?q=site%3Anextdoor.com+"+q,
 "Reddit":q=>"https://www.reddit.com/search/?sort=new&t=month&q="+q,
@@ -127,6 +127,22 @@ function download(name,text,type){const a=document.createElement("a");a.href=URL
 
 /* ---------- TABS ---------- */
 const TABS={
+"Today"(m){const d=today(),done=load("done",{}),B=CITIES.filter(c=>c.pri==="B"),day=Math.floor(Date.parse(d)/864e5);
+const PH=[["anyone recommend duct cleaning", "who do you use for duct cleaning", "dust coming from my vents", "just moved in air ducts"], ["anyone recommend dryer vent cleaning", "who cleans dryer vents", "my dryer takes forever to dry", "new dryer need vent cleaned"], ["anyone recommend a chimney sweep", "who do you use for chimney", "smoke coming into our house fireplace", "bought a house with fireplace chimney"]],style=load("style",0);
+const list=[...CITIES.filter(c=>c.pri==="A"),...Array.from({length:5},(_,i)=>B[(day*5+i)%B.length])];
+const R=["Hi! NexVent Solutions can help with your air ducts.","Hi! We can help with your dryer vent.","Hi! We can help with your chimney.","Hi! We can help with AC cleaning.","Hi! We can help get your furnace cleaned."].map(x=>x+" Message us with your preferred day and time, and we'll confirm availability.");
+m.innerHTML=`<div class="box"><h2>Found a post? Paste it here</h2><textarea id="qt" placeholder="Post text"></textarea><div class="row"><select id="qc">${opts(cityIds)}</select><select id="qp">${opts(Object.keys(PLATFORMS).slice(0,7))}</select><input id="qu" type="url" placeholder="Post link"><button class="go" id="qs">Score and save</button></div><div id="qr"></div></div><h2>Today's searches</h2><div class="row">Keyword style <select id="ps">${["Recommendation","Who do you use","Problem","New home"].map((x,n)=>`<option value="${n}"${n===style?" selected":""}>${x}</option>`).join("")}</select></div><p class="mute" id="pc"></p><div id="out"></div>`;
+const draw=()=>{const rows=list.flatMap(c=>[0,1,2].map(i=>{const k=c.id+"|"+i,p=PH[i][style],a=enc(p+" "+c.name.split("/")[0].trim());return`<tr><td><input type="checkbox" data-k="${k}" ${done[d+k]?"checked":""}></td><td>${c.id} (${c.pri})</td><td>${SERVICES[i]}</td><td>${link(PLATFORMS["Facebook Posts"](a),"Facebook")} · ${link(PLATFORMS["Facebook Groups"](enc(c.name+" homeowners")),"Groups")} · ${link(PLATFORMS.Threads(a),"Threads")} · ${link(PLATFORMS.Nextdoor(q(p,c.name)),"Nextdoor")}</td></tr>`}));
+$("#pc").textContent=rows.filter(r=>r.includes(" checked>")).length+" of "+rows.length+" done. Priority A daily, plus 5 other cities in rotation.";$("#out").innerHTML=table(["Done","City","Service","Open search"],rows)};
+$("#out").onchange=e=>{const k=e.target.dataset.k;if(k){done[d+k]=e.target.checked;save("done",done);draw()}};
+$("#qs").onclick=()=>{const text=$("#qt").value.trim(),url=$("#qu").value.trim(),city=$("#qc").value;if(!text)return alert("Paste the post text first.");
+if(url&&leads.some(l=>l.url===url))return alert("This link is already saved.");
+const a=analyze(text,city,""),bad=a.temp==="Disqualified",i=SERVICES.indexOf(a.service);
+if(!bad){leads.push({id:Date.now(),found:d,posted:"",platform:$("#qp").value,city,service:a.service,url,text,owner:a.owner,intent:"General",temp:a.temp,tempChoice:"Auto",followup:new Date(Date.now()+864e5).toLocaleDateString("en-CA"),status:"New",notes:"",score:a.score,why:a.why.join("; ")});save("leads",leads);$("#qt").value=$("#qu").value=""}
+$("#qr").innerHTML=`<p><b>${a.temp} ${a.score}/100.</b> ${bad?"Looks like an ad or hiring post. Not saved.":"Saved, follow-up set for tomorrow."}</p>`+(!bad&&i>=0?`<p id="rp">${R[i]}</p><button id="cp">Copy reply</button>`:"");
+if($("#cp"))$("#cp").onclick=()=>navigator.clipboard.writeText(R[i]).then(()=>$("#cp").textContent="Copied")};
+$("#ps").onchange=e=>{save("style",Number(e.target.value));show("Today")};draw()},
+
 "Dashboard"(m){const c=f=>leads.filter(f).length;
 const cards=[["Total leads",leads.length],["Hot",c(l=>l.temp==="Hot")],["Warm",c(l=>l.temp==="Warm")],["Qualified homeowner requests",c(l=>["Hot","Warm"].includes(l.temp)&&l.owner!=="Unclear")],["Customer replies",c(l=>l.replied)],["Quotes requested",c(l=>l.quoted)],["Jobs booked",c(l=>l.booked)],["Cities with leads",new Set(leads.map(l=>l.city)).size+" / "+CITIES.length]];
 const chart=(title,key)=>{const n={};leads.forEach(l=>n[l[key]||"Unknown"]=(n[l[key]||"Unknown"]||0)+1);const max=Math.max(1,...Object.values(n));return`<div class="box"><h2>${title}</h2>${Object.entries(n).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${esc(k)}: ${v}<div class="bar" style="width:${v/max*100}%"></div>`).join("")||"Add a lead in Lead Tracker."}</div>`};
@@ -223,7 +239,7 @@ let wxCity="Tampa, FL";
 function show(name){const old=$("#main"),m=old.cloneNode(false);old.replaceWith(m);TABS[name](m);
 $("#nav").innerHTML=Object.keys(TABS).map(t=>`<button class="${t===name?"on":""}">${t}</button>`).join("")}
 $("#nav").onclick=e=>{if(e.target.tagName==="BUTTON")show(e.target.textContent.replace("&amp;","&"))};
-show("Dashboard");
+show("Today");
 </script>
 </body>
 </html>
